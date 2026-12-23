@@ -20,6 +20,18 @@ from contextlib import closing
 from pathlib import Path
 from signalwire import AgentBase, AgentServer
 from signalwire.core.function_result import SwaigFunctionResult
+
+
+def spoken_result(response):
+    """A game function's result, after which the model must answer in words.
+
+    Without it the model may call another function straight after a result,
+    and some models chain on with nobody speaking: deal again, re-announce
+    the hand, move the game on. back_to_back_functions(False) sends the next
+    request with tool_choice "none", so every result is followed by speech
+    and the next function waits for the player.
+    """
+    return SwaigFunctionResult(response).back_to_back_functions(False)
 from signalwire.rest import RestClient
 from dotenv import load_dotenv
 from fastapi.responses import JSONResponse, Response
@@ -221,12 +233,12 @@ class BlackjackDealer(AgentBase):
             .add_bullets("Betting Process", [
                 "The player has ${global_data.current_chips} chips",
                 "Ask how much they'd like to bet (minimum 10, maximum ${global_data.current_chips})",
-                "When they tell you an amount, call place_bet function with that amount",
+                "Call place_bet only with an amount the player has just said; if they haven't named one, ask and wait for their answer",
                 "After calling place_bet, announce the result to the player and STOP - do NOT call place_bet again or any other function",
             ]) \
             .set_step_criteria("A valid bet has been placed and cards have been dealt") \
             .set_functions(["place_bet", "explain_term"]) \
-            .set_valid_steps(["playing"])
+            .set_valid_steps([])
         
         # Playing phase
         default_context.add_step("playing") \
@@ -248,7 +260,7 @@ class BlackjackDealer(AgentBase):
             ]) \
             .set_step_criteria("Hand is complete and the winner is determined.") \
             .set_functions(["hit", "stand", "double_down", "explain_term"]) \
-            .set_valid_steps(["hand_complete", "game_over"])
+            .set_valid_steps([])
 
 
         # Post-Game phase
@@ -265,7 +277,7 @@ class BlackjackDealer(AgentBase):
             ]) \
             .set_step_criteria("User has indicated whether they want to play another hand") \
             .set_functions(["new_hand", "explain_term"]) \
-            .set_valid_steps(["betting"])
+            .set_valid_steps([])
         
         # Game Over phase - when player runs out of chips
         default_context.add_step("game_over") \
@@ -386,17 +398,17 @@ class BlackjackDealer(AgentBase):
             
             # Check if a hand is already in progress
             if game_state.get("hand_in_progress", False):
-                return SwaigFunctionResult("There's already a hand in progress. Please finish it first.")
+                return spoken_result("There's already a hand in progress. Please finish it first.")
             
             # Check if player is out of chips
             if game_state["player_chips"] < 10:
-                return SwaigFunctionResult(f"You only have {game_state['player_chips']} chips left, which is below the minimum bet of 10. Game over! Thanks for playing!")
+                return spoken_result(f"You only have {game_state['player_chips']} chips left, which is below the minimum bet of 10. Game over! Thanks for playing!")
             
             if amount > game_state["player_chips"]:
-                return SwaigFunctionResult(f"You don't have that many chips. You have {game_state['player_chips']} chips.")
+                return spoken_result(f"You don't have that many chips. You have {game_state['player_chips']} chips.")
             
             if amount < 10:
-                return SwaigFunctionResult("Minimum bet is ten chips at this table.")
+                return spoken_result("Minimum bet is ten chips at this table.")
             
             # Update state for new bet
             game_state["current_bet"] = amount
@@ -458,7 +470,7 @@ class BlackjackDealer(AgentBase):
             else:
                 response += "\n\nThe hand is now in play. Announce the cards to the player and ask if they want to hit, stand, or double down. Do NOT call any function yet - wait for the player to respond."
 
-            result = SwaigFunctionResult(response)
+            result = spoken_result(response)
 
             # Transition to playing step so hit/stand/double_down tools are available
             if game_state["player_score"] != 21:
@@ -530,10 +542,10 @@ class BlackjackDealer(AgentBase):
             
             # Verify we can hit
             if game_state["game_phase"] != "playing":
-                return SwaigFunctionResult("You can't hit right now. The hand is not in play.")
+                return spoken_result("You can't hit right now. The hand is not in play.")
             
             if not game_state.get("hand_in_progress", False):
-                return SwaigFunctionResult("No hand in progress. Please place a bet first.")
+                return spoken_result("No hand in progress. Please place a bet first.")
             
             # Draw a card
             new_card = game_state["deck"].pop()
@@ -564,7 +576,7 @@ class BlackjackDealer(AgentBase):
                 result_text = None
                 winnings = None
             
-            result = SwaigFunctionResult(response)
+            result = spoken_result(response)
             
             # Save state
             add_save_action(result, game_state, global_data)
@@ -620,10 +632,10 @@ class BlackjackDealer(AgentBase):
             
             # Verify we can stand
             if game_state["game_phase"] != "playing":
-                return SwaigFunctionResult("You can't stand right now. The hand is not in play.")
+                return spoken_result("You can't stand right now. The hand is not in play.")
             
             if not game_state.get("hand_in_progress", False):
-                return SwaigFunctionResult("No hand in progress. Please place a bet first.")
+                return spoken_result("No hand in progress. Please place a bet first.")
             
             response = f"The player stands with {game_state['player_score']} points. Now it's the dealer's turn.\n"
             
@@ -634,7 +646,7 @@ class BlackjackDealer(AgentBase):
             resolution_text, result_text, winnings = resolve_hand_internally(game_state)
             response += resolution_text
             
-            result = SwaigFunctionResult(response)
+            result = spoken_result(response)
             
             # Save state
             add_save_action(result, game_state, global_data)
@@ -685,13 +697,13 @@ class BlackjackDealer(AgentBase):
             
             # Verify we can double down
             if game_state["game_phase"] != "playing":
-                return SwaigFunctionResult("You can't double down right now.")
+                return spoken_result("You can't double down right now.")
             
             if len(game_state["player_hand"]) != 2:
-                return SwaigFunctionResult("You can only double down on your first two cards.")
+                return spoken_result("You can only double down on your first two cards.")
             
             if game_state["current_bet"] > game_state["player_chips"]:
-                return SwaigFunctionResult(f"You need {game_state['current_bet']} more chips to double down.")
+                return spoken_result(f"You need {game_state['current_bet']} more chips to double down.")
             
             # Double the bet
             game_state["player_chips"] -= game_state["current_bet"]
@@ -718,7 +730,7 @@ class BlackjackDealer(AgentBase):
                 resolution_text, result_text, winnings = resolve_hand_internally(game_state)
                 response += resolution_text
             
-            result = SwaigFunctionResult(response)
+            result = spoken_result(response)
             
             # Save state
             add_save_action(result, game_state, global_data)
@@ -782,7 +794,7 @@ class BlackjackDealer(AgentBase):
             game_state["game_phase"] = "waiting"
             
             # Create response that changes step and resets UI
-            result = SwaigFunctionResult(f"Starting a new hand. You have {game_state['player_chips']} chips.")
+            result = spoken_result(f"Starting a new hand. You have {game_state['player_chips']} chips.")
             
             # Save the reset state
             add_save_action(result, game_state, global_data)
@@ -847,7 +859,7 @@ class BlackjackDealer(AgentBase):
             if previous_question:
                 response += f"\n\nYour previous question was: \"{previous_question}\". Re-ask it without the confusing word."
 
-            return SwaigFunctionResult(response)
+            return spoken_result(response)
 
         # No need for resolve_hand or reset_game - all handled automatically
         # Configure voice
