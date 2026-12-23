@@ -20,6 +20,7 @@ from contextlib import closing
 from pathlib import Path
 from signalwire import AgentBase, AgentServer
 from signalwire.core.function_result import SwaigFunctionResult
+from signalwire.core.semantic_gate import SemanticGate
 
 
 def spoken_result(response):
@@ -389,7 +390,23 @@ class BlackjackDealer(AgentBase):
                     }
                 },
                 "required": ["amount"]
-            }
+            },
+            # The model can place a bet nobody made: on its first turn it has
+            # returned the greeting and place_bet(10) in one response, before
+            # the player said a word. The gate asks a decision model, before
+            # the platform runs place_bet, whether the player said this amount.
+            gates=[SemanticGate(
+                "In `conversation`, did the player's most recent turn state, "
+                "in their own words, the bet amount given as `amount` in "
+                "`proposed_function`?",
+                threshold=0.8,
+                on_fail=SwaigFunctionResult(
+                    "place_bet was not run: the player hasn't said that amount."
+                ).back_to_back_functions(False),
+                true_means="The player named this amount as their bet.",
+                false_means="The player hasn't spoken since being asked, or named a different amount, or none.",
+                id="player_said_amount",
+            )],
         )
         def place_bet(args, raw_data):
             """Place a bet and prepare for a new hand"""
