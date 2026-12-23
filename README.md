@@ -4,7 +4,7 @@ A fully-functional blackjack game demonstrating how to build sophisticated Signa
 
 ## 🎮 Play Now
 
-Visit [https://blackjack.signalwire.me](https://blackjack.signalwire.me) to play!
+Visit [https://blackjack.signalwire.io](https://blackjack.signalwire.io) to play!
 
 ## Overview
 
