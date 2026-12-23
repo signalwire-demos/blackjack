@@ -25,6 +25,7 @@
     },
     "SWML_BASIC_AUTH_USER": {
       "description": "Basic auth username for SWML endpoints",
+      "value": "signalwire",
       "required": true
     },
     "SWML_BASIC_AUTH_PASSWORD": {
