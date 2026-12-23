@@ -394,17 +394,18 @@ class BlackjackDealer(AgentBase):
             # The model can place a bet nobody made: on its first turn it has
             # returned the greeting and place_bet(10) in one response, before
             # the player said a word. The gate asks a decision model, before
-            # the platform runs place_bet, whether the player said this amount.
+            # the platform runs place_bet, whether the player chose this amount.
             gates=[SemanticGate(
-                "In `conversation`, did the player's most recent turn state, "
-                "in their own words, the bet amount given as `amount` in "
-                "`proposed_function`?",
+                "In `conversation`, did the player's most recent turn choose "
+                "the bet amount given as `amount` in `proposed_function`, "
+                "either by saying it, or by agreeing when the dealer had just "
+                "asked them to confirm exactly that amount?",
                 threshold=0.8,
                 on_fail=SwaigFunctionResult(
-                    "place_bet was not run: the player hasn't said that amount."
+                    "place_bet was not run: the player hasn't chosen that amount."
                 ).back_to_back_functions(False),
-                true_means="The player named this amount as their bet.",
-                false_means="The player hasn't spoken since being asked, or named a different amount, or none.",
+                true_means="The player named this amount, or said yes to the dealer reading it back.",
+                false_means="The player hasn't spoken since being asked, or named or agreed to a different amount, or none.",
                 id="player_said_amount",
             )],
         )
